@@ -3,6 +3,13 @@ import os
 from pathlib import Path
 from typing import List, Optional, Dict, Any
 
+try:
+    from .console import configure_utf8_stdio
+except ImportError:
+    from console import configure_utf8_stdio
+
+configure_utf8_stdio()
+
 # 🎛️ [절대 규칙 2번] 원터치 디버깅 로그 스위치
 DEBUG_MODE = True # INFO: True로 두시면 어떤 심볼을 낚아채고 수술하는지 터미널에 100% 자백합니다.
 

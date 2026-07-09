@@ -10,12 +10,19 @@ import time
 from pathlib import Path
 import importlib.util
 
+try:
+    from .console import configure_utf8_stdio
+except ImportError:
+    from console import configure_utf8_stdio
+
+configure_utf8_stdio()
+
 # 🎛️ [절대 규칙 2번] 원터치 디버깅 로그 스위치
 DEBUG_MODE = True
 
 # 물리적 경로 계산
 CURRENT_DIR = Path(__file__).parent.resolve()
-PROJECT_ROOT = CURRENT_DIR.parent.resolve()
+PROJECT_ROOT = Path(os.environ.get("JJAP_PROJECT_ROOT", CURRENT_DIR.parent)).resolve()
 
 def import_file_directly(module_name: str, file_path: Path):
     """파이썬 모듈 캐시를 우회하고 하드디스크의 파일을 날것 그대로 강제 로드합니다."""
@@ -62,7 +69,7 @@ def run_pipeline():
         create_ai_map_path = CURRENT_DIR / "create_ai_map.py"
         create_ai_map_module = import_file_directly("create_ai_map", create_ai_map_path)
         print("  ➡️ 3/3 단계: AI용 AI_CODEBASE_MAP.md 초경량 압축 시그니처 지도 생산 중...")
-        create_ai_map_module.generate_ai_optimized_map()
+        create_ai_map_module.generate_ai_optimized_map(PROJECT_ROOT)
         
         print("✅ [동기화 완료] 모든 장부와 AI 가성비 지도가 최신 상태로 바느질되었습니다!\n")
         

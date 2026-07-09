@@ -1,6 +1,13 @@
 import json
 from pathlib import Path
 
+try:
+    from .console import configure_utf8_stdio
+except ImportError:
+    from console import configure_utf8_stdio
+
+configure_utf8_stdio()
+
 def update_map():
     context_file = Path(".jjap_context.json")
     symbols_file = Path(".jjap_symbols.json")

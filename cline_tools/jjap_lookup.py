@@ -3,6 +3,13 @@ import sys
 import argparse
 from pathlib import Path
 
+try:
+    from .console import configure_utf8_stdio
+except ImportError:
+    from console import configure_utf8_stdio
+
+configure_utf8_stdio()
+
 SYMBOLS_FILE = Path(".jjap_symbols.json")
 CONTEXT_FILE = Path(".jjap_context.json")
 
@@ -29,7 +36,7 @@ def lookup_symbol(symbol_name: str):
     for s in results:
         print(f"[{s.get('type', 'symbol').upper()}] {s.get('full_name', s.get('name'))}")
         print(f"  - File: {s.get('file')} (Lines: {s.get('start_line')}-{s.get('end_line')})")
-        print(f"  - Signature: {s.get('name')}{s.get('signature', '()')}")
+        print(f"  - Signature: {s.get('signature', s.get('name', ''))}")
         
         used_by = s.get("used_by", [])
         if used_by:

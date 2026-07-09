@@ -1,193 +1,249 @@
-"""Jjap-Cursor Total Control Launchpad.
+"""Jjap-Cursor command line entrypoint."""
 
-[짭커서 통합 기동 사령탑 - 실시간 입출력 파이프 스트림 결합 버전]
-서브 프로세스(Watcher, Navigator)의 모든 디버깅 로그와 print 비명을
-현재 부모 터미널로 100% 실시간 유도 및 직결하여 숨김없이 자백하게 만듭니다.
-"""
-
+import argparse
+import importlib.util
 import os
-import sys
-
-# Windows CP949 인코딩 환경에서 이모지 출력 시 발생하는 UnicodeEncodeError 방지
-if sys.platform == "win32":
-    try:
-        sys.stdout.reconfigure(encoding="utf-8")
-        sys.stderr.reconfigure(encoding="utf-8")
-    except AttributeError:
-        pass
 import subprocess
+import sys
 import time
 from pathlib import Path
 
-# 🎛️ [절대 규칙 2번] 원터치 디버깅 로그 스위치
-DEBUG_MODE = True  # INFO: True로 두시면 워처와 GUI 내부의 모든 로그가 실시간 도배됩니다.
+from cline_tools.console import configure_utf8_stdio
+from cline_tools.semantic_navigator import SemanticNavigator
 
-# 🎯 1. 경로 정의 (절대 경로 보장 및 순정 구조 고수)
+configure_utf8_stdio()
+
 ROOT_DIR = Path(__file__).parent.resolve()
 CLINE_TOOLS_DIR = ROOT_DIR / "cline_tools"
 
-# 🔍 현재 가동 가능한 최적의 파이썬 인터프리터 자동 추적
-def get_best_python():
-    # 1순위: 로컬 가상환경(.venv) 내부의 파이썬
-    venv_python_win = ROOT_DIR / ".venv" / "Scripts" / "python.exe"
-    venv_python_unix = ROOT_DIR / ".venv" / "bin" / "python"
-    
-    if DEBUG_MODE:
-        print(f"🔍 [디버그] 가상환경(윈도우) 경로 점검: {venv_python_win} (존재: {venv_python_win.exists()})")
-        print(f"🔍 [디버그] 가상환경(유닉스) 경로 점검: {venv_python_unix} (존재: {venv_python_unix.exists()})")
-    
-    if venv_python_win.exists():
-        return str(venv_python_win)
-    elif venv_python_unix.exists():
-        return str(venv_python_unix)
-    
-    if DEBUG_MODE:
-        print(f"⚠️ [디버그] 가상환경 미싱 -> 현재 가동 중인 시스템 엔진 우회 배정: {sys.executable}")
-    return sys.executable
-
-TARGET_PYTHON = get_best_python()
-# 🚨 [경로 매칭 정상화] 형님의 순정 파일명인 jjap_watcher.py로 완벽 추적
 WATCHER_SCRIPT = CLINE_TOOLS_DIR / "jjap_watcher.py"
 NAVIGATOR_SCRIPT = CLINE_TOOLS_DIR / "agent_navigator.py"
-CREATE_AI_MAP_SCRIPT = CLINE_TOOLS_DIR / "create_ai_map.py"
 
-def auto_install_dependencies():
-    """형님이 가상환경을 안 켰을 때를 대비해, watchdog이 없으면 자동으로 설치해주는 안전장치"""
-    print("📦 [의존성 검사] 실시간 감시망 필수 라이브러리(watchdog) 상태 점검 중...")
-    try:
-        subprocess.run(
-            [TARGET_PYTHON, "-c", "import watchdog"],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL
-        )
-        print("✅ [OK] 'watchdog' 라이브러리가 이미 준비되어 있습니다.")
-    except subprocess.CalledProcessError:
-        print("💡 [안내] 'watchdog' 라이브러리가 발견되지 않았습니다. 즉시 원격 투입합니다...")
-        try:
-            subprocess.run(
-                [TARGET_PYTHON, "-m", "pip", "install", "watchdog"],
-                check=True
-            )
-            print("✅ [SUCCESS] 'watchdog' 원격 설치 완료!")
-        except Exception as e:
-            print(f"❌ [에러] 라이브러리 자동 설치 실패: {e}")
-            print("💡 해결책: 터미널에 'pip install watchdog'을 직접 입력해 주세요.")
 
-def main():
-    print("======================================================================")
-    print("🔥 [Jjap-Cursor Launchpad] 짭커서 통합 마스터 사령탑 기동 시작!")
-    print(f"📂 프로젝트 루트: {ROOT_DIR}")
-    print(f"🤖 매칭된 파이썬 사령관: {TARGET_PYTHON}")
-    print("======================================================================")
+def get_best_python() -> str:
+    venv_python_win = ROOT_DIR / ".venv" / "Scripts" / "python.exe"
+    venv_python_unix = ROOT_DIR / ".venv" / "bin" / "python"
 
-    # 🛠️ watchdog 자동 검사 및 누락 시 핀포인트 자동 설치
-    auto_install_dependencies()
-    print("----------------------------------------------------------------------")
+    if venv_python_win.exists():
+        return str(venv_python_win)
+    if venv_python_unix.exists():
+        return str(venv_python_unix)
+    return sys.executable
 
-    # 환경변수 세팅 복사 및 조립 (import 크래시 방지 및 실시간 무버퍼 강제)
+
+TARGET_PYTHON = get_best_python()
+
+
+def build_env(root_dir: Path) -> dict[str, str]:
     env = os.environ.copy()
-    env["PYTHONPATH"] = os.path.pathsep.join([str(ROOT_DIR), str(CLINE_TOOLS_DIR), env.get("PYTHONPATH", "")])
+    env["PYTHONPATH"] = os.pathsep.join([
+        str(root_dir),
+        str(CLINE_TOOLS_DIR),
+        env.get("PYTHONPATH", ""),
+    ])
     env["PYTHONUNBUFFERED"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
+    env["JJAP_PROJECT_ROOT"] = str(root_dir)
+    return env
 
-    # 🔥 [0단계: 순정 인덱싱 메커니즘 완전 복원]
-    print("➡️ 0단계: 기동 전 AI 초경량 요약 지도(AI_CODEBASE_MAP.md) 선제 강제 빌드...")
-    if CREATE_AI_MAP_SCRIPT.exists():
-        try:
-            # 1단계 인덱서 선제 요격 가동
-            indexer_script = CLINE_TOOLS_DIR / "indexer.py"
-            if indexer_script.exists():
-                subprocess.run(
-                    [TARGET_PYTHON, "-c", "from indexer import AdvancedIndexerV2; from pathlib import Path; AdvancedIndexerV2(Path('.')).scan_project()"],
-                    cwd=str(ROOT_DIR),
-                    env=env,
-                    check=True,
-                    stdout=subprocess.DEVNULL
-                )
-            
-            # 2단계 AI 마스터 지도 제작 실행
-            subprocess.run(
-                [TARGET_PYTHON, str(CREATE_AI_MAP_SCRIPT)],
-                cwd=str(ROOT_DIR),
-                env=env,
-                check=True
-            )
-        except Exception as e:
-            print(f"⚠️ [경고] 초도 AI 맵 생산 중 경미한 지연 또는 예외 발생 (워처 가동 시 자동 회복 예정): {e}")
-    else:
-        print(f"⚠️ [경고] {CREATE_AI_MAP_SCRIPT.name} 스크립트를 찾을 수 없어 0단계를 건너뜁니다.")
-    print("----------------------------------------------------------------------")
 
-    # 📡 1단계: 실시간 백그라운드 워처(jjap_watcher.py) 가동
-    print("➡️ 1단계: 실시간 백그라운드 자동 감시망(Watcher) 투입 중...")
-    
-    if not WATCHER_SCRIPT.exists():
-        print(f"❌ [경로 에러] 워처 스크립트가 지정된 궤도에 존재하지 않습니다: {WATCHER_SCRIPT}")
+def ensure_watchdog() -> None:
+    if importlib.util.find_spec("watchdog") is not None:
         return
 
-    # stdout과 stderr를 부모 터미널 화면으로 다이렉트 중계 바느질
-    watcher_process = subprocess.Popen(
-        [TARGET_PYTHON, str(WATCHER_SCRIPT)],
-        cwd=str(ROOT_DIR),
-        env=env,
-        stdout=sys.stdout if DEBUG_MODE else subprocess.DEVNULL,
-        stderr=sys.stderr if DEBUG_MODE else subprocess.DEVNULL,
-        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == 'nt' else 0
-    )
-    
-    time.sleep(1.0)  # 워처 안착용 시동 대기 타임 보정
-    
-    if watcher_process.poll() is None:
-        print("✅ [SUCCESS] 감시망이 백그라운드 메모리에 안착 후 정상 실시간 중계 중입니다.")
-    else:
-        print(f"❌ [기동 즉사] 감시망 프로세스가 실행 즉시 사망했습니다. (리턴코드: {watcher_process.poll()})")
-        print("💡 상단에 출력된 파이썬 문법/모듈 에러 내역을 추적하십시오.")
-        return
+    print("[deps] watchdog 없음. 설치 시도 중...")
+    subprocess.run([TARGET_PYTHON, "-m", "pip", "install", "watchdog"], check=True)
 
-    # 🧠 2단계: 에이전트 네비게이터(agent_navigator.py) GUI 창 띄우기
-    print("➡️ 2단계: 세맨틱 네비게이터 검색기(GUI) 전면 배치 중...")
-    if not NAVIGATOR_SCRIPT.exists():
-        print(f"❌ [경로 에러] 네비게이터 GUI 스크립트가 없습니다: {NAVIGATOR_SCRIPT}")
-        watcher_process.terminate()
-        return
-        
-    print("💡 [안내] 검색기 창을 닫으면 백그라운드 감시망도 함께 안전하게 종료됩니다.")
-    print("----------------------------------------------------------------------")
-    
+
+def run_index(root_dir: Path) -> int:
+    from cline_tools.indexer import AdvancedIndexerV2
+
+    AdvancedIndexerV2(root_dir).scan_project()
+    return 0
+
+
+def run_map(root_dir: Path) -> int:
+    from cline_tools.create_ai_map import generate_ai_optimized_map
+    from cline_tools.update_map import update_map
+
+    old_cwd = Path.cwd()
     try:
-        subprocess.run(
-            [TARGET_PYTHON, str(NAVIGATOR_SCRIPT)],
-            cwd=str(ROOT_DIR),
-            env=env,
-            check=True
-        )
-    except KeyboardInterrupt:
-        print("\n\n🛑 [사용자 중단] 터미널에서 종료 신호를 수신했습니다.")
-    except subprocess.CalledProcessError as e:
-        print(f"\n❌ [런타임 사고] 검색기(GUI) 내부에서 무단 크래시 예외 발생! 리턴코드: {e.returncode}")
-    except Exception as e:
-        print(f"\n❌ [런타임 사고] 검색기 실행 중 치명적 시스템 오류 발생: {e}")
+        os.chdir(root_dir)
+        run_index(root_dir)
+        update_map()
+        generate_ai_optimized_map(root_dir)
     finally:
-        # 🧼 3단계: 청소 작전
-        print("----------------------------------------------------------------------")
-        print("🧼 3단계: 검색기 종료 감지 -> 백그라운드 감시망 자원 회수(종료) 중...")
-        try:
-            if watcher_process.poll() is None:
-                watcher_process.terminate()
+        os.chdir(old_cwd)
+    return 0
+
+
+def run_extract(root_dir: Path, requests: list[str], request_file: str | None) -> int:
+    chunks = []
+    if request_file:
+        chunks.append(Path(request_file).read_text(encoding="utf-8"))
+    chunks.extend(requests)
+
+    raw_prompt = "\n".join(chunks).strip()
+    if not raw_prompt:
+        print("사용법: python start.py extract \"src/app.py:10-30\"")
+        return 2
+
+    navigator = SemanticNavigator(root_dir)
+    slices = navigator.extract_multi_slices(raw_prompt)
+    if not slices:
+        print("추출 실패: '파일경로:시작줄-끝줄' 형식이 없습니다.")
+        return 1
+
+    for item in slices:
+        print(f"# FILE: {item['file']} ({item['line_range']}라인)")
+        print(item["code"].rstrip())
+        print()
+    return 0
+
+
+def run_retrieve(root_dir: Path, symbol: str) -> int:
+    from cline_tools.jjap_retriever import JjapRetriever
+
+    print(JjapRetriever(root_dir).retrieve_symbol(symbol))
+    return 0
+
+
+def run_lookup(root_dir: Path, symbol: str) -> int:
+    from cline_tools.jjap_lookup import lookup_symbol
+
+    old_cwd = Path.cwd()
+    try:
+        os.chdir(root_dir)
+        lookup_symbol(symbol)
+    finally:
+        os.chdir(old_cwd)
+    return 0
+
+
+def run_skeleton(root_dir: Path, file_path: str) -> int:
+    from cline_tools.jjap_lookup import show_skeleton
+
+    old_cwd = Path.cwd()
+    try:
+        os.chdir(root_dir)
+        show_skeleton(file_path)
+    finally:
+        os.chdir(old_cwd)
+    return 0
+
+
+def run_watch(root_dir: Path) -> int:
+    ensure_watchdog()
+    return subprocess.call(
+        [TARGET_PYTHON, str(WATCHER_SCRIPT)],
+        cwd=str(root_dir),
+        env=build_env(root_dir),
+    )
+
+
+def run_gui(root_dir: Path, no_watch: bool) -> int:
+    ensure_watchdog()
+
+    watcher_process = None
+    if not no_watch:
+        watcher_process = subprocess.Popen(
+            [TARGET_PYTHON, str(WATCHER_SCRIPT)],
+            cwd=str(root_dir),
+            env=build_env(root_dir),
+            stdout=sys.stdout,
+            stderr=sys.stderr,
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+        )
+        time.sleep(1)
+        if watcher_process.poll() is not None:
+            print(f"워처 실행 실패. returncode={watcher_process.poll()}")
+            return watcher_process.poll() or 1
+
+    try:
+        return subprocess.call(
+            [TARGET_PYTHON, str(NAVIGATOR_SCRIPT)],
+            cwd=str(root_dir),
+            env=build_env(root_dir),
+        )
+    finally:
+        if watcher_process and watcher_process.poll() is None:
+            watcher_process.terminate()
+            try:
                 watcher_process.wait(timeout=3)
-                print("✅ [CLEANUP] 백그라운드 프로세스가 안전하게 전원 종료되었습니다.")
-            else:
-                print("ℹ️ [CLEANUP] 백그라운드 감시망 프로세스가 이미 종료되어 있습니다.")
-        except Exception as ex:
-            if DEBUG_MODE:
-                print(f"🔍 [디버그] 자원 정리 중 내부 예외 유출: {ex}")
-            watcher_process.kill()
-            print("⚡ [FORCE KILL] 프로세스를 강제 종료 처리했습니다.")
-            
-    print("======================================================================")
-    print("🏁 [Jjap-Cursor] 마스터 사령탑 철수 완료. 깔끔하게 정리되었습니다!")
-    print("======================================================================")
+            except subprocess.TimeoutExpired:
+                watcher_process.kill()
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Jjap-Cursor 코드 인덱싱/검색/컨텍스트 추출 도구",
+    )
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=ROOT_DIR,
+        help="분석할 프로젝트 루트 경로 (기본값: 현재 저장소)",
+    )
+
+    subparsers = parser.add_subparsers(dest="command")
+
+    subparsers.add_parser("index", help="src/**/*.py를 스캔해 .jjap_*.json 생성")
+    subparsers.add_parser("map", help="인덱스와 CODEBASE_MAP.md/AI_CODEBASE_MAP.md 생성")
+    subparsers.add_parser("watch", help="파일 변경 감시 후 맵 자동 갱신")
+
+    gui_parser = subparsers.add_parser("gui", help="Tk GUI 실행")
+    gui_parser.add_argument("--no-watch", action="store_true", help="GUI만 실행하고 워처는 실행하지 않음")
+
+    extract_parser = subparsers.add_parser("extract", help="파일:라인 범위 코드 조각 추출")
+    extract_parser.add_argument("requests", nargs="*", help='예: "src/app.py:10-30"')
+    extract_parser.add_argument("-f", "--file", help="요청 목록 텍스트 파일")
+
+    retrieve_parser = subparsers.add_parser("retrieve", help="인덱싱된 심볼의 상세 컨텍스트 출력")
+    retrieve_parser.add_argument("symbol", help="심볼 ID 또는 이름")
+
+    lookup_parser = subparsers.add_parser("lookup", help="심볼 검색")
+    lookup_parser.add_argument("symbol", help="검색할 클래스/함수 이름")
+
+    skeleton_parser = subparsers.add_parser("skeleton", help="파일 skeleton 출력")
+    skeleton_parser.add_argument("path", help="검색할 파일 경로 일부")
+
+    return parser.parse_args()
+
+
+def main() -> int:
+    args = parse_args()
+    root_dir = args.root.resolve()
+
+    if args.command is None:
+        print("GUI 없는 환경에서는 아래 CLI 명령을 사용하세요.\n")
+        print("자주 쓰는 명령:")
+        print('  python start.py extract "src/app.py:10-30"')
+        print("  python start.py index")
+        print("  python start.py map")
+        print("  python start.py lookup MyClass")
+        print("  python start.py gui")
+        print("\n전체 도움말: python start.py --help")
+        return 0
+
+    if args.command == "index":
+        return run_index(root_dir)
+    if args.command == "map":
+        return run_map(root_dir)
+    if args.command == "watch":
+        return run_watch(root_dir)
+    if args.command == "gui":
+        return run_gui(root_dir, args.no_watch)
+    if args.command == "extract":
+        return run_extract(root_dir, args.requests, args.file)
+    if args.command == "retrieve":
+        return run_retrieve(root_dir, args.symbol)
+    if args.command == "lookup":
+        return run_lookup(root_dir, args.symbol)
+    if args.command == "skeleton":
+        return run_skeleton(root_dir, args.path)
+
+    return 2
+
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
