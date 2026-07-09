@@ -5,6 +5,13 @@ import os
 from pathlib import Path
 from typing import Dict, Any, List
 
+try:
+    from .console import configure_utf8_stdio
+except ImportError:
+    from console import configure_utf8_stdio
+
+configure_utf8_stdio()
+
 class AdvancedIndexerV2:
     """
     [Jjap-Cursor Core Indexer V3.5 - Ultra Universal Engine]
@@ -177,20 +184,20 @@ class AdvancedIndexerV2:
             s["used_by"] = sorted(list(set(s["used_by"])))
 
         # 덮어쓰기 출력 일괄 동기화
-        with open(".jjap_context.json", "w", encoding="utf-8") as f:
+        with open(self.project_root / ".jjap_context.json", "w", encoding="utf-8") as f:
             json.dump({"files": self.files_context}, f, indent=2, ensure_ascii=False)
-        with open(".jjap_symbols.json", "w", encoding="utf-8") as f:
+        with open(self.project_root / ".jjap_symbols.json", "w", encoding="utf-8") as f:
             json.dump({"symbols": self.symbols}, f, indent=2, ensure_ascii=False)
-        with open("definition_map.json", "w", encoding="utf-8") as f:
+        with open(self.project_root / "definition_map.json", "w", encoding="utf-8") as f:
             json.dump(self.definition_map, f, indent=2, ensure_ascii=False)
-        with open("data_protocols.json", "w", encoding="utf-8") as f:
+        with open(self.project_root / "data_protocols.json", "w", encoding="utf-8") as f:
             json.dump({"protocols": self.data_protocols}, f, indent=2, ensure_ascii=False)
-        with open("registry_constants.json", "w", encoding="utf-8") as f:
+        with open(self.project_root / "registry_constants.json", "w", encoding="utf-8") as f:
             json.dump({"registered_entities": self.registry_constants}, f, indent=2, ensure_ascii=False)
 
         print("🧬 [Jjap-Indexer Universal] 폴더 제한 해제! 전 구역 자동 분류 및 5대 장부 오버라이트 완료!")
 
 if __name__ == "__main__":
-    root = Path(__file__).parent.resolve()
+    root = Path(__file__).parent.resolve().parent
     indexer = AdvancedIndexerV2(root)
     indexer.scan_project()

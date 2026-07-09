@@ -1,81 +1,15 @@
-import json
-import sys
-import re
 import tkinter as tk
 from tkinter import ttk, messagebox
 from pathlib import Path
 
-# =====================================================================
-# 🧠 CORE INTELLIGENCE: MULTI-TARGET CODE SLICE LOADER
-# =====================================================================
-class SemanticNavigator:
-    def __init__(self, root_dir: Path):
-        self.root_dir = root_dir
-        self.symbols_path = root_dir / ".jjap_symbols.json"
-        self.symbols_data = self._load_database()
+try:
+    from .console import configure_utf8_stdio
+    from .semantic_navigator import SemanticNavigator
+except ImportError:
+    from console import configure_utf8_stdio
+    from semantic_navigator import SemanticNavigator
 
-    def _load_database(self):
-        if not self.symbols_path.exists():
-            return {"symbols": []}
-        try:
-            with open(self.symbols_path, "r", encoding="utf-8") as f:
-                return json.load(f)
-        except Exception:
-            return {"symbols": []}
-
-    def extract_multi_slices(self, raw_prompt: str):
-        """
-        [Multi-Target Protocol Parser]
-        형님이 입력한 프롬프트에서 '파일경로:시작줄-끝줄' 또는 '파일경로:줄번호' 규격을 
-        정규식으로 전부 추출하여, 요청된 순서대로 코드를 줄줄이 엮어서 반환합니다.
-        """
-        # 정규식 패턴: 파일 주소(확장자 포함) : 시작줄 - 끝줄 (또는 단일 줄)
-        pattern = r"([a-zA-Z0-9_\-\./]+)\s*:\s*(\d+)(?:\s*-\s*(\d+))?"
-        
-        matches = re.findall(pattern, raw_prompt)
-        results = []
-        
-        if not matches:
-            return results
-
-        for idx, match in enumerate(matches, start=1):
-            file_rel_path = match[0].strip()
-            start_line = int(match[1])
-            end_line = int(match[2]) if match[2] else start_line # 끝줄 없으면 단일줄 처리
-            
-            full_file_path = self.root_dir / file_rel_path
-            sliced_code = ""
-            
-            if full_file_path.exists():
-                try:
-                    with open(full_file_path, "r", encoding="utf-8") as f:
-                        lines = f.readlines()
-                    
-                    # 파이썬 인덱스 보정 및 범위 제한 안전장치
-                    max_lines = len(lines)
-                    s_idx = max(0, start_line - 1)
-                    e_idx = min(max_lines, end_line)
-                    
-                    target_lines = lines[s_idx:e_idx]
-                    
-                    for l_num, line in enumerate(target_lines, start=start_line):
-                        sliced_code += f"{l_num:4d} | {line}"
-                    
-                    if not target_lines:
-                        sliced_code = f"⚠️ 지정한 라인 범위가 파일의 총 라인수({max_lines})를 벗어났습니다."
-                except Exception as e:
-                    sliced_code = f"⚠️ 소스코드 로드 실패: {e}"
-            else:
-                sliced_code = f"⚠️ 실제 디스크에 파일이 존재하지 않습니다: {file_rel_path}"
-
-            results.append({
-                "req_num": idx,
-                "file": file_rel_path,
-                "line_range": f"{start_line} ~ {end_line}",
-                "code": sliced_code
-            })
-            
-        return results
+configure_utf8_stdio()
 
 
 # =====================================================================

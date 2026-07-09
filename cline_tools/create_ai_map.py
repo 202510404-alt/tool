@@ -3,13 +3,20 @@ import ast
 import json
 from pathlib import Path
 
+try:
+    from .console import configure_utf8_stdio
+except ImportError:
+    from console import configure_utf8_stdio
+
+configure_utf8_stdio()
+
 # ======================================================================
 # 🎯 [경로 방어선 절대 고정]
 # 현재 스크립트 파일(create_ai_map.py)의 위치는 무조건 프로젝트루트/cline_tools 입니다.
 # 따라서 .parent는 cline_tools가 되고, 그 .parent가 진짜 프로젝트 마스터 루트입니다.
 # ======================================================================
 SCRIPT_DIR = Path(__file__).parent.resolve()
-PROJECT_ROOT = SCRIPT_DIR.parent  # 🔥 상위의 진짜 프로젝트 루트 강제 추적
+PROJECT_ROOT = SCRIPT_DIR.parent  # 기본값: 이 저장소 루트
 
 # 🚨 모든 로드 및 저장 경로를 '진짜 프로젝트 루트' 기준으로 완전 강제 고정
 OUTPUT_FILE_PATH = PROJECT_ROOT / "AI_CODEBASE_MAP.md"
@@ -92,9 +99,14 @@ def parse_python_file(file_path: Path):
     return compact_symbols_info
 
 
-def main():
+def main(project_root: Path | None = None):
+    project_root = (project_root or PROJECT_ROOT).resolve()
+    output_file_path = project_root / "AI_CODEBASE_MAP.md"
+    registry_json_path = project_root / "registry_constants.json"
+    protocol_json_path = project_root / "data_protocols.json"
+
     # 🚨 [경로 교정] 무조건 진짜 프로젝트 마스터 루트 내부의 src 폴더를 정조준합니다.
-    src_dir = PROJECT_ROOT / "src"
+    src_dir = project_root / "src"
     
     if not src_dir.exists():
         print(f"❌ [오류] 소스코드 커널 디렉토리가 존재하지 않습니다: {src_dir}")
@@ -105,12 +117,18 @@ def main():
     
     # 레지스트리 및 프로토콜 데이터 연동 사전 로드
     path_to_registry = {}
-    if REGISTRY_JSON_PATH.exists():
+    if registry_json_path.exists():
         try:
-            with open(REGISTRY_JSON_PATH, "r", encoding="utf-8") as f:
+            with open(registry_json_path, "r", encoding="utf-8") as f:
                 reg_data = json.load(f)
-                for reg_const, info in reg_data.items():
-                    file_rel = info.get("file")
+                entities = reg_data.get("registered_entities", reg_data)
+                for reg_const, info in entities.items():
+                    if isinstance(info, str):
+                        file_rel = info.split("::", 1)[0]
+                    elif isinstance(info, dict):
+                        file_rel = info.get("file") or info.get("defined_in")
+                    else:
+                        file_rel = None
                     if file_rel:
                         # 통일성 유지를 위해 posix 슬래시 형태로 관리
                         posix_path = Path(file_rel).as_posix()
@@ -121,12 +139,15 @@ def main():
             pass
             
     path_to_protocol = {}
-    if PROTOCOL_JSON_PATH.exists():
+    if protocol_json_path.exists():
         try:
-            with open(PROTOCOL_JSON_PATH, "r", encoding="utf-8") as f:
+            with open(protocol_json_path, "r", encoding="utf-8") as f:
                 proto_data = json.load(f)
-                for proto_name, info in proto_data.items():
-                    file_rel = info.get("file")
+                protocols = proto_data.get("protocols", proto_data)
+                for proto_name, info in protocols.items():
+                    if not isinstance(info, dict):
+                        continue
+                    file_rel = info.get("file") or info.get("defined_in")
                     fields = info.get("fields", {})
                     if file_rel:
                         posix_path = Path(file_rel).as_posix()
@@ -136,13 +157,13 @@ def main():
 
     # 🚨 무조건 프로젝트 마스터 루트 최상단에 마스터 장부 생성 강제
     # 🚨 무조건 프로젝트 마스터 루트 최상단에 마스터 장부 생성 강제
-    if OUTPUT_FILE_PATH.exists():
+    if output_file_path.exists():
         try:
-            OUTPUT_FILE_PATH.unlink()
+            output_file_path.unlink()
         except Exception:
             pass
 
-    with open(OUTPUT_FILE_PATH, "w", encoding="utf-8", newline="") as f:
+    with open(output_file_path, "w", encoding="utf-8", newline="") as f:
         f.write("# 🏗️ AI-OPTIMIZED ULTRA COMPACT CODEBASE MAP (INTELLIGENT SCAN)\n\n")
         f.write("> **[AI 프로토콜 매뉴얼]** 이 문서는 다른 AI 비서들의 경로 오해를 차단하기 위해 파일마다 **실제 하드디스크 상대 경로 `[📂 실제경로]`**를 강제 명시해 둔 특수 지도입니다.\n")
         f.write("> AI 비서는 절대 눈치로 경로를 추측하지 말고, 파일명 뒤에 박혀있는 `[📂 실제경로]` 규격을 그대로 복사하여 agent_navigator를 호출하십시오.\n\n")
@@ -154,7 +175,7 @@ def main():
         
         for file_path in target_files:
             # 🚨 PROJECT_ROOT 기준의 정확한 상대경로 계산
-            rel_path = file_path.relative_to(PROJECT_ROOT)
+            rel_path = file_path.relative_to(project_root)
             parts = rel_path.parts
             
             # 파일이 위치한 부모 폴더 트리 선제 렌더링
@@ -203,9 +224,9 @@ def main():
 # 🔗 [파이프라인 결합 방어선] 
 # 백그라운드 감시망(jjap_watcher.py)이 호출하는 함수명을 완벽하게 지원하기 위한 브릿지 래퍼 함수
 # ======================================================================
-def generate_ai_optimized_map():
+def generate_ai_optimized_map(project_root: Path | None = None):
     """jjap_watcher.py의 실시간 갱신 요청을 수신하여 내부 메인 공장을 가동합니다."""
-    main()
+    main(project_root)
 
 
 if __name__ == "__main__":
